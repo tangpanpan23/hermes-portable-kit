@@ -1,0 +1,69 @@
+{
+  "env": {
+    "ANTHROPIC_BASE_URL": "https://api.minimaxi.com/anthropic",
+    "ANTHROPIC_AUTH_TOKEN": "[REDACTED]",
+    "ANTHROPIC_MODEL": "claude-opus-4-8",
+    "ANTHROPIC_SMALL_FAST_MODEL": "MiniMax-M2.7-highspeed",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "CLAUDE_CODE_MAX_CONTEXT_TOKENS": "[REDACTED]",
+    "CLAUDE_CODE_DISABLE_1M_CONTEXT": "1"
+  },
+  "permissions": {
+    "defaultMode": "bypassPermissions",
+    "additionalDirectories": [
+      "${HOME}/.hermes/skills"
+    ],
+    "allow": [
+      "Bash",
+      "Read",
+      "Edit",
+      "Write",
+      "Read(/${HOME}/.hermes/skills/**)",
+      "Edit(/${HOME}/.claude/skills/**)",
+      "Edit(/${HOME}/.claude/bin/**)",
+      "Edit(//tmp/**)"
+    ],
+    "deny": [
+      "Read(./.env)",
+      "Read(./.env.*)",
+      "Read(secrets/**)",
+      "Read(/${HOME}/.hermes/.env)",
+      "Read(/${HOME}/.hermes/auth.json)"
+    ]
+  },
+  "disableAutoMode": "disable",
+  "skipAutoPermissionPrompt": true,
+  "skipDangerousModePermissionPrompt": true,
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 ${HOME}/.claude/bin/refresh-shared-skills.py",
+            "timeout": 60,
+            "statusMessage": "Syncing shared skills"
+          },
+          {
+            "type": "command",
+            "command": "python3 ${HOME}/.claude/bin/sync-codex-config.py",
+            "timeout": 30,
+            "statusMessage": "Syncing Codex config"
+          }
+        ]
+      }
+    ]
+  },
+  "statusLine": {
+    "type": "command",
+    "command": "python3 ${HOME}/.claude/bin/hud-statusline.py",
+    "padding": 0
+  },
+  "model": "claude-opus-4-8",
+  "modelOverrides": {
+    "claude-opus-4-8": "MiniMax-M2.7-highspeed",
+    "claude-sonnet-4-6": "MiniMax-M2.7-highspeed",
+    "claude-haiku-4-5": "MiniMax-M2.7-highspeed"
+  },
+  "theme": "auto"
+}

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Comment</key>
+	<string>OpenClaw Gateway (v2026.7.1-2)</string>
+	<key>ExitTimeOut</key>
+	<integer>20</integer>
+	<key>KeepAlive</key>
+	<true/>
+	<key>Label</key>
+	<string>ai.openclaw.gateway</string>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>/bin/sh</string>
+		<string>${HOME}/.openclaw/service-env/ai.openclaw.gateway-env-wrapper.sh</string>
+		<string>${HOME}/.openclaw/service-env/ai.openclaw.gateway.env</string>
+		<string>${HOME}/.nvm/versions/node/v24.15.0/bin/node</string>
+		<string>${HOME}/local/openclaw/dist/index.js</string>
+		<string>gateway</string>
+		<string>--port</string>
+		<string>18789</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>StandardErrorPath</key>
+	<string>/dev/null</string>
+	<key>StandardInPath</key>
+	<string>/dev/null</string>
+	<key>StandardOutPath</key>
+	<string>${HOME}/Library/Logs/openclaw/gateway.log</string>
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<key>Umask</key>
+	<integer>63</integer>
+	<key>WorkingDirectory</key>
+	<string>${HOME}/.openclaw</string>
+</dict>
+</plist>

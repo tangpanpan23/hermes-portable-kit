@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Derive the Codex CLI configuration from Claude Code's settings.
+
+Single source of truth
+----------------------
+  ~/.claude/settings.json  ->  env.ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN
+                               env.ANTHROPIC_MODEL / ANTHROPIC_SMALL_FAST_MODEL
+
+This script turns that into the two files Codex expects:
+
+  ~/.codex/config.toml   provider block (base_url / wire_api / model / limits)
+  ~/.codex/auth.json     the API key, mode 0600, in Codex's own key format
+
+Nothing is hardcoded here: change the token or the model in Claude Code's
+settings and re-run (or wait for the SessionStart hook) and Codex follows.
+
+Provider
+--------
+Claude Code talks to MiniMax over the Anthropic wire format
+(<base>/anthropic/v1/messages); Codex speaks the OpenAI wire format
+(<base>/v1/responses). The OpenAI-compatible base is therefore derived from
+the Anthropic one by swapping the trailing "/anthropic" for "/v1". Override
+with CODEX_OPENAI_BASE_URL if a future provider needs a different layout.
+
+Model
+-----
+MiniMax accepts its own model ids on the OpenAI-compatible endpoint; the
+"claude-*" aliases Claude Code uses only work on the Anthropic endpoint.
+CLAUDE_MODEL_TO_CODEX maps the aliases we know about; anything unmapped falls
+back to CODEX_MODEL, then to the small/fast model, then to the alias itself.
+
+The API key is written to ~/.codex/auth.json in Codex's native
+{"auth_mode": "apikey", "OPENAI_API_KEY": ...} shape with mode 0600, so the
+secret never lands in a shell profile, a world-readable file, or a commit.
+"""
+import json
+import os
+import stat
+import sys
+from pathlib import Path
+
+CLAUDE_SETTINGS = Path(os.environ.get(
+    "CLAUDE_SETTINGS", str(Path.home() / ".claude" / "settings.json")))
+CODEX_HOME = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
+CONFIG_TOML = CODEX_HOME / "config.toml"
+AUTH_JSON = CODEX_HOME / "auth.json"
+
+# Claude-side model alias -> model id understood by MiniMax's OpenAI endpoint.
+# All four local agents (Codex / Claude Code / Hermes / OpenClaw) run the
+# same model so that behaviour, cost and capability stay comparable:
+#   MiniMax-M2.7-highspeed
+CLAUDE_MODEL_TO_CODEX = {
+    "claude-opus-4-8": "MiniMax-M2.7-highspeed",
+    "claude-sonnet-4-6": "MiniMax-M2.7-highspeed",
+    "claude-haiku-4-5": "MiniMax-M2.7-highspeed",
+}
+
+# Defaults mirroring Claude Code's env block.
+DEFAULT_BASE_URL = "https://api.minimaxi.com/anthropic"
+DEFAULT_MODEL = "MiniMax-M2.7-highspeed"
+DEFAULT_FAST_MODEL = "MiniMax-M2.7-highspeed"
+DEFAULT_CONTEXT_WINDOW = 200000
+DEFAULT_AUTO_COMPACT = 160000
+
+
+def load_claude_settings() -> dict:
+    try:
+        data = json.loads(CLAUDE_SETTINGS.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        print(f"[sync-codex] cannot read {CLAUDE_SETTINGS}: {exc}", file=sys.stderr)
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def openai_base_url(anthropic_base: str) -> str:
+    override = os.environ.get("CODEX_OPENAI_BASE_URL")
+    if override:
+        return override
+    base = anthropic_base.rstrip("/")
+    if base.endswith("/anthropic"):
+        return base[: -len("/anthropic")] + "/v1"
+    return base + "/v1"
+
+
+def codex_model(env: dict, settings: dict) -> str:
+    """The model Codex should run.
+
+    Claude Code may remap its displayed model through "modelOverrides"
+    (e.g. claude-opus-4-8 -> MiniMax-M2.7-highspeed). That override is what
+    actually reaches the provider, so it wins over the plain alias mapping --
+    Codex should sit on the same underlying model, not on the alias' default.
+    """
+    override = os.environ.get("CODEX_MODEL")
+    if override:
+        return override
+    alias = env.get("ANTHROPIC_MODEL", "")
+    overrides = settings.get("modelOverrides")
+    if isinstance(overrides, dict):
+        mapped = overrides.get(alias)
+        if isinstance(mapped, str) and mapped:
+            return mapped
+    if alias in CLAUDE_MODEL_TO_CODEX:
+        return CLAUDE_MODEL_TO_CODEX[alias]
+    if alias and not alias.startswith("claude-"):
+        return alias
+    fast = env.get("ANTHROPIC_SMALL_FAST_MODEL", "")
+    if fast:
+        return fast
+    return DEFAULT_MODEL
+
+
+def toml_escape(value: str) -> str:
+    return value.replace("\\", "\\\\").replace('"', '\\"')
+
+
+def build_config(env: dict, settings: dict) -> str:
+    base = env.get("ANTHROPIC_BASE_URL") or DEFAULT_BASE_URL
+    model = codex_model(env, settings)
+    context = int(os.environ.get(
+        "CODEX_CONTEXT_WINDOW",
+        env.get("CLAUDE_CODE_MAX_CONTEXT_TOKENS") or DEFAULT_CONTEXT_WINDOW))
+    compact = int(os.environ.get("CODEX_AUTO_COMPACT_TOKEN_LIMIT", DEFAULT_AUTO_COMPACT))
+    effort = os.environ.get("CODEX_REASONING_EFFORT", "medium")
+    verbosity = os.environ.get("CODEX_VERBOSITY", "medium")
+    approval = os.environ.get("CODEX_APPROVAL_POLICY", "never")
+    sandbox = os.environ.get("CODEX_SANDBOX_MODE", "workspace-write")
+
+    return f"""# Generated by ~/.claude/bin/sync-codex-config.py -- do not edit by hand.
+# Source of truth: {CLAUDE_SETTINGS}
+# Re-run the script (or start a Claude Code session) to regenerate.
+
+model = "{toml_escape(model)}"
+model_provider = "minimax"
+model_context_window = {context}
+model_auto_compact_token_limit = {compact}
+model_reasoning_effort = "{effort}"
+model_verbosity = "{verbosity}"
+approval_policy = "{approval}"
+sandbox_mode = "{sandbox}"
+
+[model_providers.minimax]
+name = "MiniMax"
+base_url = "{toml_escape(openai_base_url(base))}"
+wire_api = "responses"
+requires_openai_auth = true
+"""
+
+
+def write_if_changed(path: Path, content: str, mode: int) -> bool:
+    try:
+        if path.exists() and path.read_text(encoding="utf-8") == content:
+            if stat.S_IMODE(path.stat().st_mode) != mode:
+                path.chmod(mode)
+                return True
+            return False
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    path.chmod(mode)
+    return True
+
+
+def main() -> int:
+    settings = load_claude_settings()
+    env = settings.get("env")
+    env = env if isinstance(env, dict) else {}
+    token = env.get("ANTHROPIC_AUTH_TOKEN")
+    if not token:
+        print("[sync-codex] no ANTHROPIC_AUTH_TOKEN in Claude settings; skipped",
+              file=sys.stderr)
+        return 1
+
+    changed = write_if_changed(CONFIG_TOML, build_config(env, settings), 0o600)
+
+    auth = json.loads(AUTH_JSON.read_text(encoding="utf-8")) if AUTH_JSON.exists() else {}
+    if auth.get("OPENAI_API_KEY") != token or auth.get("auth_mode") != "apikey":
+        auth = {"auth_mode": "apikey", "OPENAI_API_KEY": token}
+        write_if_changed(AUTH_JSON, json.dumps(auth, indent=2) + "\n", 0o600)
+        changed = True
+
+    model = codex_model(env, settings)
+    base = openai_base_url(env.get("ANTHROPIC_BASE_URL") or DEFAULT_BASE_URL)
+    print(f"[sync-codex] provider=minimax base={base} model={model} "
+          f"updated={'yes' if changed else 'no'}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

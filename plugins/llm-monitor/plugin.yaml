@@ -1,0 +1,10 @@
+name: llm-monitor
+version: 1.0.0
+description: "实时监控背后使用的大模型与运行状态：模型、provider、API 调用、token 用量、耗时、工具调用、错误。通过插件钩子无侵入采集，/llm-monitor 斜杠命令查看面板。"
+author: tank
+hooks:
+  - pre_api_request
+  - post_api_request
+  - post_tool_call
+  - on_session_start
+  - on_session_end

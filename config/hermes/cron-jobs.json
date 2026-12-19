@@ -1,0 +1,158 @@
+{
+  "jobs": [
+    {
+      "id": "9b6bda2dbe1e",
+      "name": "Tank电子身份每日进化",
+      "prompt": "运行 Tank 终身进化引擎 v2，完成后生成飞书报告推送到 [REDACTED_CHAT_ID]。\n\n执行步骤：\n1. python3 ~/.hermes/skills/tank/tank-identity/scripts/evolution_v2.py evolve\n2. 生成飞书报告\n3. 推送到飞书群\n\n路径：${HOME}/.hermes/skills/tank/tank-identity",
+      "skills": [],
+      "skill": null,
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": "python3 ~/.hermes/skills/tank/tank-identity/scripts/evolution_v2.py",
+      "no_agent": true,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 22 * * *",
+        "display": "0 22 * * *"
+      },
+      "schedule_display": "0 22 * * *",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-06-04T22:38:21.766857+08:00",
+      "next_run_at": "2026-09-23T22:00:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "feishu:[REDACTED_CHAT_ID]",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": "${HOME}/.hermes/skills/tank/tank-identity"
+    },
+    {
+      "id": "2a56c851c56f",
+      "name": "Hermes 配置每日备份",
+      "prompt": "执行备份脚本并返回结果摘要。\n\n备份目标：~/.hermes/config.yaml, ~/.hermes/.env, ~/.hermes/auth.json\n备份脚本：${HOME}/.hermes/scripts/hermes-backup.sh\n\n执行步骤：\n1. 运行备份脚本：bash ${HOME}/.hermes/scripts/hermes-backup.sh\n2. 检查备份是否成功生成\n3. 读取索引文件返回备份状态摘要\n\n返回格式：\n- 备份状态（成功/失败）\n- 最新备份文件及大小\n- 备份目录总大小\n- 当前保留的备份数量",
+      "skills": [
+        "hud"
+      ],
+      "skill": "hud",
+      "model": null,
+      "provider": null,
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 3 * * *",
+        "display": "0 3 * * *"
+      },
+      "schedule_display": "0 3 * * *",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-09-22T23:11:52.949185+08:00",
+      "next_run_at": "2026-09-23T03:00:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "local",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "1dad2071a2ce",
+      "name": "每日股票早盘",
+      "prompt": "分析今日A股市场早盘情况，为Tank的量化投资决策提供参考。\n\n请按以下步骤执行：\n\n1. 获取今日市场概况：\n   - 大盘指数（上证、深证、创业板）的当前状态和昨日收盘\n   - 今日涨跌停数量、跌停数量\n   - 两市成交额（是否有放量/缩量）\n   - 北向资金动向（如果能获取）\n\n2. 分析Tank关注板块：\n   - 检查 Tank 的自选股/关注股票\n   - 板块涨跌排行（涨幅前5/跌幅前5）\n\n3. Tank个人持仓参考（QuantOS系统）：\n   - 如果QuantOS API可用，查询实盘持仓状态\n   - 执行：curl -s http://localhost:8888/api/paper/positions 或 http://localhost:8888/api/real/positions\n\n4. 生成投资建议：\n   - 今日操作建议（买入/持有/观望/减仓）\n   - 重点关注标的\n   - 风险提示\n\n输出格式（飞书友好）：\n   📈 每日股票早盘\n   ---\n   【大盘】上证: xxx | 深证: xxx | 创业板: xxx\n   【涨跌停】涨停: X | 跌停: X\n   【成交额】两市: XXX亿（环比+/-X%）\n   【板块】涨幅前3: xxx | 跌幅前3: xxx\n   【持仓状态】参考QuantOS\n   【今日建议】...\n   【风险提示】...\n",
+      "skills": [],
+      "skill": null,
+      "model": "MiniMax-M2.7-highspeed",
+      "provider": "minimax-cn",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 9 * * 1-5",
+        "display": "0 9 * * 1-5"
+      },
+      "schedule_display": "0 9 * * 1-5",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-09-22T23:45:13.723010+08:00",
+      "next_run_at": "2026-09-23T09:00:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "feishu:[REDACTED_CHAT_ID]",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": null
+    },
+    {
+      "id": "8c3b2ce7dc11",
+      "name": "每日公众号选题雷达",
+      "prompt": "为Tank的公众号「码农世界CodePanda」运行每日选题雷达，流程如下：\n\n1. 【热点采集】使用 MCP web search 工具（cn-web-search skill）采集以下实时热点：\n   - 微博热搜 TOP10\n   - 知乎热榜 TOP10\n   - 虎嗅热文 TOP10\n   - 百度热搜 TOP10\n\n2. 【选题评分】结合Tank作者画像（5大内容支柱）进行匹配评分：\n   - 职场技术（权重0.45）：北漂/程序员/裁员/35岁/牛马/大厂/中年/焦虑\n   - 家庭亲情（权重0.35）：婚姻/队友/父亲/育儿/孩子/夫妻\n   - 个人成长（权重0.30）：逆袭/高考/差生/小镇做题家/草台班子/松弛\n   - 历史人物（权重0.20）：曾国藩/苏轼/杜甫/历史典故/以史为鉴\n   - AI科技（权重0.25）：AI大模型/程序员/技术变革/互联网\n\n3. 【生成TOP6选题】筛选评分最高的6个选题，每个包含：\n   - 选题标题\n   - 匹配的内容支柱\n   - 写作角度建议（结合Tank的真实经历风格）\n   - 真诚维度评分\n\n4. 【飞书推送】格式化输出并发送到飞书群 [REDACTED_CHAT_ID]\n\n输出格式：\n📅 每日选题雷达 - YYYY-MM-DD\n\n🔥 今日热点摘要\n[3条最热热点]\n\n📌 Tank专属选题 TOP6\n1. 【职场】选题标题 | 得分:XX\n   写作角度：...\n2. 【家庭】...\n\n请以中文输出，格式清晰，便于Tank快速选择。",
+      "skills": [
+        "cn-web-search",
+        "wechat-content-assistant"
+      ],
+      "skill": "cn-web-search",
+      "model": "MiniMax-M2.7-highspeed",
+      "provider": "minimax-cn",
+      "base_url": null,
+      "script": null,
+      "no_agent": false,
+      "context_from": null,
+      "schedule": {
+        "kind": "cron",
+        "expr": "0 8 * * 1-5",
+        "display": "0 8 * * 1-5"
+      },
+      "schedule_display": "0 8 * * 1-5",
+      "repeat": {
+        "times": null,
+        "completed": 0
+      },
+      "enabled": true,
+      "state": "scheduled",
+      "paused_at": null,
+      "paused_reason": null,
+      "created_at": "2026-09-22T23:50:12.782816+08:00",
+      "next_run_at": "2026-09-23T08:00:00+08:00",
+      "last_run_at": null,
+      "last_status": null,
+      "last_error": null,
+      "last_delivery_error": null,
+      "deliver": "feishu:[REDACTED_CHAT_ID]",
+      "origin": null,
+      "enabled_toolsets": null,
+      "workdir": "${HOME}/.hermes/skills/tank/wechat-content-assistant"
+    }
+  ],
+  "updated_at": "2026-09-22T23:53:20.906708+08:00"
+}

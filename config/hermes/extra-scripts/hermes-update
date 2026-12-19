@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Safe update for the shallow hermes-agent checkout.
+
+The checkout at ~/.hermes/hermes-agent is a depth-1 (shallow) clone: it keeps
+~150 MB of git objects instead of ~1.4 GB of full upstream history. A plain
+`git pull --ff-only` cannot fast-forward across a shallow boundary, so this
+wrapper
+
+  1. fetches with --unshallow (one big download, needed only for the merge)
+  2. fast-forwards main from upstream (or the fork)
+  3. re-shrinks the repository back to depth 1
+
+Re-shrinking is done by cloning the current repo at depth 1 into a temporary
+directory and swapping the .git directory, which keeps every local branch and
+the working tree untouched.
+"""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+REPO = Path(os.environ.get("HERMES_REPO", "${HERMES_HOME}/hermes-agent"))
+BRANCH = os.environ.get("HERMES_UPDATE_BRANCH", "main")
+UPSTREAM = os.environ.get("HERMES_UPDATE_REMOTE", "upstream")
+
+
+def run(cmd, cwd=REPO, check=True):
+    print("+", " ".join(cmd), flush=True)
+    return subprocess.run(cmd, cwd=str(cwd), check=check, text=True,
+                          capture_output=True)
+
+
+def _refs(scope):
+    out = {}
+    res = subprocess.run(["git", "for-each-ref", "--format=%(refname) %(objectname)",
+                          scope], cwd=str(REPO), check=True,
+                         capture_output=True, text=True)
+    for line in res.stdout.splitlines():
+        if not line.strip():
+            continue
+        name, sha = line.split()
+        out[name] = sha
+    return out
+
+
+def shrink():
+    """Replace .git with a depth-1 clone of the same repository.
+
+    A clone keeps the checked-out branch as a local branch and the rest as
+    remote-tracking refs, so every ref of the old repository is captured
+    before the swap and re-created afterwards.
+    """
+    print("→ 重新压缩为浅克隆 (depth 1)...", flush=True)
+    local = _refs("refs/heads")
+    remotes = _refs("refs/remotes")
+    old_config = (REPO / ".git" / "config").read_text()
+    head = run(["git", "branch", "--show-current"], check=False).stdout.strip()
+
+    with tempfile.TemporaryDirectory(prefix="hermes-thin-") as tmp:
+        thin = Path(tmp) / "thin"
+        subprocess.run(["git", "clone", "-q", "--depth", "1", "--no-single-branch",
+                        "--no-tags", f"file://{REPO}", str(thin)], check=True)
+
+        old_git = REPO / ".git"
+        backup = Path(str(old_git) + ".pre-shrink")
+        if backup.exists():
+            shutil.rmtree(backup)
+        shutil.move(str(old_git), str(backup))
+        shutil.move(str(thin / ".git"), str(old_git))
+        (old_git / "config").write_text(old_config)
+
+        # re-create refs (objects missing from the shallow clone are skipped)
+        for name, sha in local.items():
+            subprocess.run(["git", "update-ref", name, sha],
+                           cwd=str(REPO), check=False)
+        for name, sha in remotes.items():
+            subprocess.run(["git", "update-ref", name, sha],
+                           cwd=str(REPO), check=False)
+        if head:
+            subprocess.run(["git", "symbolic-ref", "HEAD", f"refs/heads/{head}"],
+                           cwd=str(REPO), check=False)
+        subprocess.run(["git", "reset", "-q", "HEAD"], cwd=str(REPO), check=True)
+        shutil.rmtree(backup, ignore_errors=True)
+
+    size = run(["du", "-sh", ".git"], check=False).stdout.strip()
+    print(f"✓ 已压缩: {size}", flush=True)
+
+
+def main():
+    if not (REPO / ".git").exists():
+        print(f"✗ 不是 git 检出: {REPO}", file=sys.stderr)
+        return 1
+
+    current = run(["git", "branch", "--show-current"], check=False).stdout.strip()
+    print(f"当前分支: {current or '(detached)'}")
+
+    print("→ 解除浅克隆限制 (需要网络, 仅更新时执行)...", flush=True)
+    run(["git", "fetch", "--unshallow", "--tags", UPSTREAM,
+         f"+refs/heads/*:refs/remotes/{UPSTREAM}/*"], check=False)
+
+    if current and current != BRANCH:
+        print(f"→ 切到 {BRANCH} 进行快进合并", flush=True)
+        run(["git", "checkout", BRANCH], check=False)
+
+    res = run(["git", "pull", "--ff-only", UPSTREAM, BRANCH], check=False)
+    if res.returncode != 0:
+        print("✗ 快进失败, 请手动处理冲突", file=sys.stderr)
+        print(res.stderr, file=sys.stderr)
+        return res.returncode
+
+    print("→ 回到原分支", flush=True)
+    if current and current != BRANCH:
+        run(["git", "checkout", current], check=False)
+
+    shrink()
+    print("✓ 更新完成", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
